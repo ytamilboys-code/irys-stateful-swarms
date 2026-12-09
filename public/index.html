@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Irys Stateful Swarms — Live Coordinator</title>
+  <style>
+    :root { --bg:#090b14; --card:#121629; --border:#252c4a; --accent:#51ffd6; --accent2:#ff4ecd; --text:#eef2ff; --muted:#8f9ab8; }
+    * { box-sizing:border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--text); padding:20px; }
+    .wrap { max-width:960px; margin:0 auto; }
+    header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:20px; }
+    h1 { margin:0; font-size:1.4rem; background:linear-gradient(90deg,var(--accent),var(--accent2)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+    .pill { padding:6px 12px; border-radius:999px; font-size:0.8rem; background:#192038; border:1px solid var(--border); color:var(--accent); }
+    .bar { display:flex; gap:10px; margin-bottom:20px; }
+    input { flex:1; padding:12px 14px; border-radius:10px; border:1px solid var(--border); background:var(--card); color:var(--text); font-size:0.95rem; }
+    button { padding:12px 18px; border-radius:10px; border:none; background:linear-gradient(135deg,var(--accent),#27c9ff); color:#051018; font-weight:700; cursor:pointer; }
+    button:disabled { opacity:0.5; cursor:wait; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin-bottom:20px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px; }
+    .role { font-weight:700; font-size:0.95rem; margin-bottom:6px; display:flex; justify-content:space-between; }
+    .status { font-size:0.75rem; padding:2px 8px; border-radius:999px; background:#1f2744; color:var(--muted); }
+    .status.working { background:#3a2b10; color:#ffd166; }
+    .status.done { background:#0d332a; color:var(--accent); }
+    .note { font-size:0.82rem; color:var(--muted); }
+    pre { background:#070910; border:1px solid var(--border); border-radius:10px; padding:12px; overflow:auto; font-size:0.78rem; color:#b8f3e4; max-height:260px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Irys Stateful Swarms</h1>
+      <span class="pill" id="chainBadge">Chain: verifying...</span>
+    </header>
+    <div class="bar">
+      <input id="goalInput" placeholder="Enter a swarm goal (e.g. Audit smart contract & publish Irys snapshot)" value="Build verifiable multi-agent pipeline on Irys" />
+      <button id="runBtn">Run Swarm</button>
+    </div>
+    <div class="grid" id="agentsGrid"></div>
+    <div class="card">
+      <div class="role"><span>Latest Verifiable State & Irys Payload</span><span class="note" id="verLabel">v0</span></div>
+      <pre id="stateOut">Loading...</pre>
+    </div>
+  </div>
+  <script>
+    const grid = document.getElementById("agentsGrid");
+    const out = document.getElementById("stateOut");
+    const badge = document.getElementById("chainBadge");
+    const verLabel = document.getElementById("verLabel");
+    const runBtn = document.getElementById("runBtn");
+    const goalInput = document.getElementById("goalInput");
+
+    function render(data) {
+      const agents = Object.values(data.state?.agents || {});
+      grid.innerHTML = agents.map(a => `
+        <div class="card">
+          <div class="role"><span>${a.role}</span><span class="status ${a.status}">${a.status}</span></div>
+          <div class="note">${a.lastNote}</div>
+        </div>
+      `).join("");
+      verLabel.textContent = `v${data.version} · ${data.state?.status || "idle"}`;
+      if (data.chain) {
+        badge.textContent = data.chain.valid ? `Chain Valid (${data.chain.length} blocks)` : `Chain Broken`;
+      }
+      out.textContent = JSON.stringify({ stateHash: data.stateHash || data.chain?.headHash, irysTags: data.irysPayload?.tags, artifacts: data.state?.artifacts }, null, 2);
+    }
+
+    async function refresh() {
+      const res = await fetch("/api/state");
+      render(await res.json());
+    }
+
+    const es = new EventSource("/api/events");
+    es.onmessage = (e) => { if (e.data) refresh(); };
+
+    runBtn.onclick = async () => {
+      runBtn.disabled = true;
+      await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ goal: goalInput.value }) });
+      await refresh();
+      runBtn.disabled = false;
+    };
+    refresh();
+  </script>
+</body>
+</html>
